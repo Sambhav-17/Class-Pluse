@@ -1,0 +1,8 @@
+{
+  "name": "ClassPulse Academy",
+  "description": "Real-time classroom engagement, live comprehension feedback, doubt solving, and interactive learning for students, teachers, parents, and admins.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

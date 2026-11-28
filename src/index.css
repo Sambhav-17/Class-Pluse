@@ -1,0 +1,135 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --cp-bg: 241 245 249;
+    --cp-surface: 255 255 255;
+    --cp-raised: 248 250 252;
+    --cp-line: 214 222 234;
+    --cp-ink: 15 23 42;
+    --cp-muted: 71 85 105;
+    --cp-primary: 29 78 216;
+    --cp-primary-ink: 255 255 255;
+    --cp-accent: 13 148 136;
+    --cp-good: 16 140 96;
+    --cp-warn: 180 105 14;
+    --cp-bad: 205 52 62;
+    --cp-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 10px 26px -14px rgba(15, 23, 42, 0.09);
+    --cp-font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    --cp-font-body: "DM Sans", system-ui, -apple-system, sans-serif;
+    --cp-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+    color-scheme: light;
+  }
+
+  .dark {
+    --cp-bg: 9 14 26;
+    --cp-surface: 15 23 42;
+    --cp-raised: 23 33 56;
+    --cp-line: 43 58 88;
+    --cp-ink: 241 245 249;
+    --cp-muted: 152 167 192;
+    --cp-primary: 56 189 248;
+    --cp-primary-ink: 8 15 30;
+    --cp-accent: 45 212 191;
+    --cp-good: 52 211 153;
+    --cp-warn: 251 191 36;
+    --cp-bad: 248 113 113;
+    --cp-shadow: 0 1px 2px rgba(2, 6, 23, 0.4), 0 14px 32px -16px rgba(2, 6, 23, 0.65);
+    color-scheme: dark;
+  }
+
+  html {
+    background-color: rgb(var(--cp-bg));
+    color: rgb(var(--cp-ink));
+    font-family: var(--cp-font-body);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    background-color: rgb(var(--cp-bg));
+    background-image:
+      radial-gradient(at 15% 0%, rgba(var(--cp-primary), 0.06) 0px, transparent 52%),
+      radial-gradient(at 88% 12%, rgba(var(--cp-accent), 0.05) 0px, transparent 48%);
+    background-attachment: fixed;
+    color: rgb(var(--cp-ink));
+    min-height: 100dvh;
+    margin: 0;
+    line-height: 1.55;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--cp-font-display);
+    letter-spacing: -0.02em;
+  }
+
+  .font-mono, .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  :focus-visible {
+    outline: 2px solid rgb(var(--cp-primary));
+    outline-offset: 2px;
+  }
+}
+
+.bg-cp-bg {
+  background-color: rgb(var(--cp-bg));
+}
+
+.bg-cp-surface {
+  background-color: rgb(var(--cp-surface));
+}
+
+.bg-cp-raised {
+  background-color: rgb(var(--cp-raised));
+}
+
+.border-cp-line {
+  border-color: rgb(var(--cp-line));
+}
+
+.text-cp-ink {
+  color: rgb(var(--cp-ink));
+}
+
+.text-cp-muted {
+  color: rgb(var(--cp-muted));
+}
+
+.text-cp-primary {
+  color: rgb(var(--cp-primary));
+}
+
+.bg-cp-primary {
+  background-color: rgb(var(--cp-primary));
+  color: rgb(var(--cp-primary-ink));
+}
+
+.cp-card {
+  background-color: rgb(var(--cp-surface));
+  border: 1px solid rgb(var(--cp-line));
+  border-radius: 16px;
+  box-shadow: var(--cp-shadow);
+}
+
+.cp-surface {
+  background-color: rgb(var(--cp-raised));
+  border: 1px solid rgb(var(--cp-line));
+  border-radius: 14px;
+}
+
+.cp-accent-bar {
+  background: linear-gradient(135deg, rgb(var(--cp-primary)) 0%, rgb(var(--cp-accent)) 100%);
+  color: rgb(var(--cp-primary-ink));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
