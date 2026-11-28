@@ -14,6 +14,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { useClassPulse } from '../context/ClassPulseContext';
+import { ChatText } from './chat/ChatText';
 
 export type GeminiRouteMode =
   | 'auto'
@@ -414,9 +415,7 @@ export function GeminiChatView() {
                           : 'bg-cp-raised border border-cp-line text-cp-ink'
                       }`}
                     >
-                      <div className="whitespace-pre-wrap break-words leading-relaxed">
-                        {msg.text}
-                      </div>
+                      <ChatText text={msg.text} markdown={!isUser} />
 
                       <div
                         className={`flex flex-wrap items-center gap-2 text-[10px] font-mono ${

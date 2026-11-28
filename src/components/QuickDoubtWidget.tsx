@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { useClassPulse } from '../context/ClassPulseContext';
+import { ChatText } from './chat/ChatText';
 
 type WidgetTab = 'ai' | 'teachers';
 
@@ -292,9 +293,7 @@ export function QuickDoubtWidget() {
                               : 'bg-cp-raised border border-cp-line text-cp-ink'
                           }`}
                         >
-                          <div className="whitespace-pre-wrap break-words leading-relaxed">
-                            {m.text}
-                          </div>
+                          <ChatText text={m.text} markdown={!isUser} />
                           {m.modelUsed && (
                             <div className="text-[10px] font-mono text-cp-primary">
                               {m.modelUsed}
