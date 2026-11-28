@@ -8,6 +8,8 @@ export type GeminiRouteMode =
   | 'gemini-4-hydrogen'
   | 'gemini-3.1-flash-lite';
 
+type ChatModelId = Exclude<GeminiRouteMode, 'auto'>;
+
 export type ChatPersonaId = 'tutor' | 'copilot' | 'campus' | 'advisor';
 
 export interface ChatTurnInput {
@@ -180,30 +182,62 @@ export async function runBosscoderGeminiChat(input: ChatRequestInput): Promise<C
       parts: [{ text: turn.text.trim().slice(0, 4000) }],
     }));
 
-  const { model, reason } = selectModelAndReason(input.mode, input.message, cleanHistory.length);
+  const picked = selectModelAndReason(input.mode, input.message, cleanHistory.length);
   const systemInstruction = buildSystemInstruction(input);
 
-  const thinkingConfig =
-    model === 'gemini-4-carbon' || model === 'gemini-4-neon'
-      ? { thinkingLevel: ThinkingLevel.HIGH }
-      : model === 'gemini-4-hydrogen'
-        ? { thinkingLevel: ThinkingLevel.MEDIUM }
-        : undefined;
+  // Some keys (for example the free tier) have no quota for the larger models.
+  // When a model is rate-limited or unavailable, fall back to the next lighter one.
+  const fallbackOrder: ChatModelId[] = ['gemini-4-hydrogen', 'gemini-3.1-flash-lite'];
+  const candidates: ChatModelId[] = [picked.model, ...fallbackOrder.filter((m) => m !== picked.model)];
 
-  const chat = ai.chats.create({
-    model,
-    history: cleanHistory,
-    config: {
-      systemInstruction,
-      ...(thinkingConfig ? { thinkingConfig } : {}),
-    },
-  });
+  let model: ChatModelId = picked.model;
+  let reason = picked.reason;
+  let replyText = '';
+  let lastError: unknown;
 
-  const response = await chat.sendMessage({
-    message: input.message.trim(),
-  });
+  for (const candidate of candidates) {
+    const thinkingConfig =
+      candidate === 'gemini-4-carbon' || candidate === 'gemini-4-neon'
+        ? { thinkingLevel: ThinkingLevel.HIGH }
+        : candidate === 'gemini-4-hydrogen'
+          ? { thinkingLevel: ThinkingLevel.MEDIUM }
+          : undefined;
 
-  const replyText = (response.text ?? '').trim();
+    try {
+      const chat = ai.chats.create({
+        model: candidate,
+        history: cleanHistory,
+        config: {
+          systemInstruction,
+          ...(thinkingConfig ? { thinkingConfig } : {}),
+        },
+      });
+      const response = await chat.sendMessage({ message: input.message.trim() });
+      replyText = (response.text ?? '').trim();
+      if (candidate !== picked.model) {
+        reason = `${picked.reason} (fell back to ${candidate}: ${picked.model} is unavailable for this API key)`;
+      }
+      model = candidate;
+      lastError = undefined;
+      break;
+    } catch (err) {
+      lastError = err;
+      const status = (err as { status?: number })?.status;
+      if (status !== 429 && status !== 404 && status !== 403) break;
+    }
+  }
+
+  if (lastError) {
+    const status = (lastError as { status?: number })?.status;
+    const err = new Error(
+      status === 429
+        ? 'The AI is over its usage limit right now. Please try again in a little while.'
+        : 'The AI service could not answer right now. Please try again.'
+    );
+    (err as Error & { status?: number }).status = typeof status === 'number' ? status : 502;
+    throw err;
+  }
+
   if (!replyText) {
     const err = new Error('Gemini returned an empty response. Please rephrase and try again.');
     (err as Error & { status?: number }).status = 502;
