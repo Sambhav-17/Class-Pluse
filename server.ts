@@ -2,6 +2,7 @@ import express from 'express';
 import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { randomBytes, scryptSync, timingSafeEqual } from 'crypto';
 import { WebSocketServer, WebSocket } from 'ws';
 import { createServer as createViteServer } from 'vite';
 import { createInitialState } from './src/server/store';
@@ -159,17 +160,86 @@ app.get('/api/state', (_req, res) => {
 });
 
 // Auth / Demo Login
+// Self-registered accounts keep a salted scrypt hash here, never in the broadcast state.
+const credentials = new Map<string, { salt: string; hash: string }>();
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+function hashPassword(password: string, salt = randomBytes(16).toString('hex')) {
+  return { salt, hash: scryptSync(password, salt, 32).toString('hex') };
+}
+
+function passwordMatches(password: string, stored: { salt: string; hash: string }) {
+  const candidate = Buffer.from(hashPassword(password, stored.salt).hash, 'hex');
+  return timingSafeEqual(candidate, Buffer.from(stored.hash, 'hex'));
+}
+
 app.post('/api/auth/login', (req, res) => {
   const { email, password } = req.body ?? {};
   const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
   const account = state.accounts.find((a) => a.email.toLowerCase() === normalizedEmail);
   if (!account) {
-    return res.status(401).json({ error: 'Unknown email. Try one of the ClassPulse demo accounts.' });
+    return res.status(401).json({ error: 'No account uses that email. Create one, or try a demo account.' });
   }
-  if (password !== 'demo1234') {
-    return res.status(401).json({ error: 'Invalid password. Demo accounts use demo1234.' });
+  const stored = credentials.get(account.id);
+  const ok = typeof password === 'string' && (stored ? passwordMatches(password, stored) : password === 'demo1234');
+  if (!ok) {
+    return res.status(401).json({
+      error: stored ? 'That password is incorrect.' : 'That password is incorrect. Demo accounts use demo1234.',
+    });
   }
   return res.json({ user: account });
+});
+
+// Student self-registration: creates a Class 10A student account and roster record.
+app.post('/api/auth/register', (req, res) => {
+  const { name, email, password } = req.body ?? {};
+  const cleanName = typeof name === 'string' ? name.trim().replace(/\s+/g, ' ').slice(0, 60) : '';
+  const cleanEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+  if (!cleanName) return res.status(400).json({ error: 'Enter your name.' });
+  if (!EMAIL_RE.test(cleanEmail)) return res.status(400).json({ error: 'Enter a valid email address.' });
+  if (typeof password !== 'string' || password.length < 8) {
+    return res.status(400).json({ error: 'Use at least 8 characters for your password.' });
+  }
+  if (state.accounts.some((a) => a.email.toLowerCase() === cleanEmail)) {
+    return res.status(409).json({ error: 'An account with that email already exists. Sign in instead.' });
+  }
+
+  const id = `u-${Date.now().toString(36)}`;
+  const rollNumber = state.students.length + 1;
+  const roll = `${state.classId}-${String(rollNumber).padStart(2, '0')}`;
+  const account = {
+    id,
+    name: cleanName,
+    email: cleanEmail,
+    role: 'student' as const,
+    roll,
+    classId: state.classId,
+    coins: 0,
+    xp: 0,
+    streak: 0,
+    activeToday: false,
+  };
+  state.accounts.push(account);
+  state.students.push({
+    id,
+    name: cleanName,
+    roll,
+    email: cleanEmail,
+    attendance: 100,
+    todayStatus: 'present',
+    average: 0,
+    coins: 0,
+    streak: 0,
+    submissionsCount: 0,
+    flags: [],
+    subjectScores: {},
+    subjectTrends: {},
+  });
+  credentials.set(id, hashPassword(password));
+
+  broadcast({ type: 'accounts:updated', payload: { accounts: state.accounts } });
+  broadcast({ type: 'students:updated', payload: { students: state.students } });
+  res.status(201).json({ user: account });
 });
 
 // Real-time Student Comprehension Signal

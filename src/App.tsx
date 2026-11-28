@@ -44,10 +44,12 @@ import { MeetingsCampusView } from './components/MeetingsCampusView';
 import { AchievementsView, NoticesView } from './components/AchievementsNoticesView';
 import { GeminiChatView } from './components/GeminiChatView';
 import { QuickDoubtWidget } from './components/QuickDoubtWidget';
-import { CommandSearchModal, LoginModal, ShortcutsModal } from './components/Modals';
+import { CommandSearchModal, ShortcutsModal } from './components/Modals';
 import { ErrorBoundary, Toaster, useFocusTrap, useScrollLock } from './components/ui';
 import type { UserRole } from './types';
 
+// The sign-in page carries its own 3D scene; load it only when someone opens it.
+const LoginPage = lazy(() => import('./components/login/LoginPage').then((m) => ({ default: m.LoginPage })));
 // three.js and the 3D campus are ~800 kB; load them only when the 3D view opens.
 const Campus3DEntrance = lazy(() =>
   import('./components/Campus3DEntrance').then((m) => ({ default: m.Campus3DEntrance }))
@@ -250,6 +252,7 @@ function ClassPulseWorkspace() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [loginOpen, setLoginOpen] = useState(false);
+  const closeLogin = useCallback(() => setLoginOpen(false), []);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const online = useOnlineStatus();
@@ -893,7 +896,17 @@ function ClassPulseWorkspace() {
         onOpenShortcuts={() => setShortcutsOpen(true)}
         allowedSections={allowedSections}
       />
-      <LoginModal open={loginOpen} onClose={() => setLoginOpen(false)} />
+      {loginOpen && (
+        <Suspense
+          fallback={
+            <div className="fixed inset-0 z-[80] grid place-items-center bg-[#f6f7fb]" role="status">
+              <Loader2 size={22} className="animate-spin text-cp-primary" aria-label="Loading sign-in" />
+            </div>
+          }
+        >
+          <LoginPage open={loginOpen} onClose={closeLogin} />
+        </Suspense>
+      )}
       <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} navLabels={navItems.map((n) => n.label)} />
     </div>
   );

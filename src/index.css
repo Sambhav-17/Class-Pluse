@@ -202,7 +202,7 @@
     transition-duration: 160ms;
     transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
   }
-  button:not(:disabled):active {
+  button:not(:disabled):not(.np-login *):active {
     transform: translateY(1px) scale(0.985);
   }
 
@@ -212,14 +212,14 @@
   textarea {
     transition: border-color 160ms ease, box-shadow 160ms ease;
   }
-  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus-visible,
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.np-login *):focus-visible,
   select:focus-visible,
   textarea:focus-visible {
     outline: none;
     border-color: rgb(var(--cp-primary));
     box-shadow: 0 0 0 3px rgb(var(--cp-primary) / 0.18);
   }
-  input[type="checkbox"], input[type="radio"] {
+  input[type="checkbox"]:not(.np-login *), input[type="radio"] {
     accent-color: rgb(var(--cp-primary));
   }
 

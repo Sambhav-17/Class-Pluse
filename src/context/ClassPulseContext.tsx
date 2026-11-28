@@ -92,7 +92,8 @@ interface ClassPulseContextValue {
   activeSection: NavSection;
   setActiveSection: (s: NavSection) => void;
   switchRole: (role: UserRole) => void;
-  loginWithCredentials: (email: string, password: string) => Promise<void>;
+  loginWithCredentials: (email: string, password: string, remember?: boolean) => Promise<UserAccount>;
+  registerAccount: (name: string, email: string, password: string, remember?: boolean) => Promise<UserAccount>;
   toasts: ToastItem[];
   notify: (text: string, kind?: 'ok' | 'info' | 'err') => void;
   dismissToast: (id: string) => void;
@@ -160,7 +161,8 @@ export function ClassPulseProvider({ children }: { children: React.ReactNode }) 
   const [error, setError] = useState<string | null>(null);
   const [selectedAccountId, setSelectedAccountId] = useState<string>(() => {
     try {
-      return localStorage.getItem('cp_account_id') || 'u26';
+      // "Remember me" uses localStorage; otherwise the choice lasts for this tab only.
+      return localStorage.getItem('cp_account_id') || sessionStorage.getItem('cp_account_id') || 'u26';
     } catch {
       return 'u26';
     }
@@ -452,22 +454,55 @@ export function ClassPulseProvider({ children }: { children: React.ReactNode }) 
     [state, notify, setActiveSection]
   );
 
+  const rememberAccount = useCallback((id: string, remember: boolean) => {
+    try {
+      if (remember) {
+        localStorage.setItem('cp_account_id', id);
+        sessionStorage.removeItem('cp_account_id');
+      } else {
+        sessionStorage.setItem('cp_account_id', id);
+        localStorage.removeItem('cp_account_id');
+      }
+    } catch {
+      // storage unavailable: the account still applies for this page load
+    }
+  }, []);
+
   const loginWithCredentials = useCallback(
-    async (email: string, password: string) => {
+    async (email: string, password: string, remember = true) => {
       const res = await apiJson<{ user: UserAccount }>('/api/auth/login', {
         method: 'POST',
         body: JSON.stringify({ email, password }),
       });
       setSelectedAccountId(res.user.id);
-      try {
-        localStorage.setItem('cp_account_id', res.user.id);
-      } catch {
-        // ignore
-      }
+      rememberAccount(res.user.id, remember);
       setActiveSection('dashboard');
       notify(`Signed in as ${res.user.name}`, 'ok');
+      return res.user;
     },
-    [notify, setActiveSection]
+    [notify, setActiveSection, rememberAccount]
+  );
+
+  const registerAccount = useCallback(
+    async (name: string, email: string, password: string, remember = true) => {
+      const res = await apiJson<{ user: UserAccount }>('/api/auth/register', {
+        method: 'POST',
+        body: JSON.stringify({ name, email, password }),
+      });
+      // The broadcast that adds the account may arrive after this response,
+      // so merge it in now to avoid briefly falling back to another account.
+      setState((prev) =>
+        prev && !prev.accounts.some((a) => a.id === res.user.id)
+          ? { ...prev, accounts: [...prev.accounts, res.user] }
+          : prev
+      );
+      setSelectedAccountId(res.user.id);
+      rememberAccount(res.user.id, remember);
+      setActiveSection('dashboard');
+      notify(`Welcome to ClassPulse, ${res.user.name.split(' ')[0]}!`, 'ok');
+      return res.user;
+    },
+    [notify, setActiveSection, rememberAccount]
   );
 
   const sendPulseSignal = useCallback(
@@ -919,6 +954,7 @@ export function ClassPulseProvider({ children }: { children: React.ReactNode }) 
       setActiveSection,
       switchRole,
       loginWithCredentials,
+      registerAccount,
       toasts,
       notify,
       dismissToast,
@@ -959,6 +995,7 @@ export function ClassPulseProvider({ children }: { children: React.ReactNode }) 
       setActiveSection,
       switchRole,
       loginWithCredentials,
+      registerAccount,
       toasts,
       notify,
       dismissToast,
