@@ -1,0 +1,15 @@
+# Render Blueprint: one always-on Node web service (Express + WebSocket at /ws).
+# On render.com choose New -> Blueprint and pick this repo, then fill in GEMINI_API_KEY.
+services:
+  - type: web
+    name: classpulse
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: GEMINI_API_KEY
+        sync: false
