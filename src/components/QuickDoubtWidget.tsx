@@ -133,13 +133,17 @@ export function QuickDoubtWidget() {
     setTeacherError(null);
     setTeacherSentText(null);
     try {
-      await submitDoubt({
+      const ok = await submitDoubt({
         title: cleanTitle,
         body: body.trim(),
         subjectId,
         topic: topic.trim() || state?.liveSession.topic || 'General',
         priority,
       });
+      if (!ok) {
+        setTeacherError('Your question could not be sent. Check your connection and try again.');
+        return;
+      }
       setTeacherSentText(`Sent "${cleanTitle}" to your teachers.`);
       setTitle('');
       setBody('');

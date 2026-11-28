@@ -225,7 +225,7 @@ export function GeminiChatView() {
   return (
     <div className="space-y-5">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+      <div className="cp-page-header">
         <div>
           <p className="text-xs font-semibold text-cp-primary">
             Bosscoder School of Technology · Multi-Turn Assistant

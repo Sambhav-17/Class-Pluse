@@ -205,7 +205,7 @@ function predictAiIntercept(
 }
 
 export function BasementTableTennisGame({ onBackToBasement }: { onBackToBasement: () => void }) {
-  const { completeArcade, notify, currentUser } = useClassPulse();
+  const { claimGameReward: completeArcade, notify, currentUser } = useClassPulse();
 
   const [phase, setPhase] = useState<GamePhase>('TITLE_MENU');
   const [difficulty, setDifficulty] = useState<Difficulty>('club');

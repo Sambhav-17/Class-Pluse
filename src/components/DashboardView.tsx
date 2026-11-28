@@ -1,16 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
-  ArrowRight,
-  Award,
   Bell,
   BookOpen,
   Calendar,
   CheckCircle2,
-  Coins,
-  Flame,
-  Gamepad2,
-  GraduationCap,
   HeartPulse,
   Megaphone,
   MessageCircleQuestion,
@@ -20,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useClassPulse } from '../context/ClassPulseContext';
 import { LivePulsePanel } from './LivePulsePanel';
+import { StudentHome } from './StudentHome';
 
 function getGreeting() {
   const h = new Date().getHours();
@@ -132,227 +127,14 @@ export function DashboardView() {
   const handlePostAnnouncement = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!annText.trim()) return;
-    await postAnnouncement(annText.trim(), annPinned);
+    if (!(await postAnnouncement(annText.trim(), annPinned))) return;
     setAnnText('');
     setAnnPinned(false);
   };
 
   // STUDENT VIEW
   if (currentUser.role === 'student') {
-    const myRecord = state.students.find((s) => s.id === currentUser.id) ?? state.students[0];
-    const pendingWork = state.assignments.filter((a) => {
-      const sub = a.submissions.find((s) => s.studentId === myRecord.id);
-      return !sub || sub.status === 'resubmit';
-    });
-
-    return (
-      <div className="space-y-6">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-          <div>
-            <p className="text-xs font-medium text-cp-muted">
-              {myRecord.roll} · {state.className}
-            </p>
-            <h1 className="text-2xl md:text-3xl font-extrabold text-cp-ink mt-1">
-              {getGreeting()}, {currentUser.name.split(' ')[0]}
-            </h1>
-            <p className="text-sm text-cp-muted mt-1">
-              Goal: {currentUser.goal || 'Stay consistent in Class 10A'} · Send live feedback anytime during class.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => setActiveSection('notices')}
-              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold rounded-xl border border-cp-line bg-cp-raised hover:bg-cp-surface transition-colors whitespace-nowrap"
-            >
-              <Bell size={15} aria-hidden="true" />
-              Notices ({state.notices.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveSection('achievements')}
-              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold rounded-xl border border-cp-line bg-cp-raised hover:bg-cp-surface transition-colors whitespace-nowrap"
-            >
-              <Award size={15} aria-hidden="true" />
-              Achievements ({state.achievements.filter((a) => a.unlocked).length}/{state.achievements.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveSection('arcade')}
-              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold rounded-xl bg-cp-primary hover:opacity-95 transition-opacity whitespace-nowrap"
-            >
-              <Gamepad2 size={15} aria-hidden="true" />
-              Daily Challenge
-            </button>
-          </div>
-        </div>
-
-        {/* 4-column KPI strip */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-          <div className="cp-card p-4">
-            <div className="flex items-center justify-between text-xs text-cp-muted">
-              <span>Coins</span>
-              <Coins size={15} className="text-amber-600 dark:text-amber-400" aria-hidden="true" />
-            </div>
-            <div className="text-2xl font-extrabold font-mono tabular-nums text-cp-ink mt-2">
-              {currentUser.coins}
-            </div>
-            <p className="text-xs text-cp-muted mt-1">Earn more in Learning Arcade</p>
-          </div>
-          <div className="cp-card p-4">
-            <div className="flex items-center justify-between text-xs text-cp-muted">
-              <span>Day streak</span>
-              <Flame size={15} className="text-orange-600 dark:text-orange-400" aria-hidden="true" />
-            </div>
-            <div className="text-2xl font-extrabold font-mono tabular-nums text-cp-ink mt-2">
-              {currentUser.streak}d
-            </div>
-            <p className="text-xs text-cp-muted mt-1">
-              {currentUser.activeToday ? 'Active today' : 'Complete 1 quiz today'}
-            </p>
-          </div>
-          <div className="cp-card p-4">
-            <div className="flex items-center justify-between text-xs text-cp-muted">
-              <span>Attendance</span>
-              <CheckCircle2 size={15} className="text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-            </div>
-            <div className="text-2xl font-extrabold font-mono tabular-nums text-cp-ink mt-2">
-              {myRecord.attendance}%
-            </div>
-            <p className="text-xs text-cp-muted mt-1">Class 10A verified record</p>
-          </div>
-          <div className="cp-card p-4">
-            <div className="flex items-center justify-between text-xs text-cp-muted">
-              <span>Overall average</span>
-              <Award size={15} className="text-cp-primary" aria-hidden="true" />
-            </div>
-            <div className="text-2xl font-extrabold font-mono tabular-nums text-cp-ink mt-2">
-              {myRecord.average}%
-            </div>
-            <p className="text-xs text-cp-muted mt-1">Across 5 subjects</p>
-          </div>
-        </div>
-
-        {/* Real-time Classroom Engagement Panel */}
-        <LivePulsePanel compact />
-
-        {/* Subjects + Recommendations */}
-        <div className="grid lg:grid-cols-12 gap-5">
-          <div className="cp-card p-5 lg:col-span-7">
-            <div className="flex items-center justify-between gap-2 pb-3 border-b border-cp-line">
-              <h2 className="text-base font-bold text-cp-ink">Subject Mastery</h2>
-              <span className="text-xs text-cp-muted">Latest assessments</span>
-            </div>
-            <div className="mt-4 space-y-3.5">
-              {state.subjects.map((subj) => {
-                const score = myRecord.subjectScores[subj.id] ?? 75;
-                const delta = myRecord.subjectTrends[subj.id] ?? 0;
-                return (
-                  <div key={subj.id} className="space-y-1.5">
-                    <div className="flex items-center justify-between text-sm">
-                      <span className="font-medium text-cp-ink">{subj.name}</span>
-                      <div className="flex items-center gap-2 font-mono tabular-nums text-xs">
-                        <span
-                          className={
-                            delta >= 0
-                              ? 'text-emerald-700 dark:text-emerald-300'
-                              : 'text-rose-700 dark:text-rose-300'
-                          }
-                        >
-                          {delta >= 0 ? `+${delta}%` : `${delta}%`}
-                        </span>
-                        <span className="font-bold text-cp-ink text-sm">{score}%</span>
-                      </div>
-                    </div>
-                    <div className="h-2 w-full rounded-full bg-cp-surface overflow-hidden">
-                      <div
-                        className="h-full rounded-full transition-all duration-300"
-                        style={{ width: `${score}%`, backgroundColor: subj.color }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="cp-card p-5 lg:col-span-5 flex flex-col justify-between gap-4">
-            <div>
-              <div className="flex items-center justify-between gap-2 pb-3 border-b border-cp-line">
-                <h2 className="text-base font-bold text-cp-ink">Next Recommended Steps</h2>
-                <span className="text-xs text-cp-muted">{pendingWork.length} due</span>
-              </div>
-              <div className="divide-y divide-cp-line mt-1">
-                <button
-                  type="button"
-                  onClick={() => setActiveSection('library')}
-                  className="w-full py-3 text-left flex items-center justify-between gap-3 hover:opacity-80"
-                >
-                  <div>
-                    <p className="text-sm font-semibold text-cp-ink">
-                      Revise: Matrix multiplication step by step
-                    </p>
-                    <p className="text-xs text-cp-muted mt-0.5">
-                      Mathematics is currently your closest growth area at 77%.
-                    </p>
-                  </div>
-                  <ArrowRight size={15} className="text-cp-muted shrink-0" aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveSection('arcade')}
-                  className="w-full py-3 text-left flex items-center justify-between gap-3 hover:opacity-80"
-                >
-                  <div>
-                    <p className="text-sm font-semibold text-cp-ink">
-                      Practice Binary Search Trace & Daily Quiz
-                    </p>
-                    <p className="text-xs text-cp-muted mt-0.5">
-                      Keep your {currentUser.streak}-day streak active and earn up to 40 coins.
-                    </p>
-                  </div>
-                  <ArrowRight size={15} className="text-cp-muted shrink-0" aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveSection('assignments')}
-                  className="w-full py-3 text-left flex items-center justify-between gap-3 hover:opacity-80"
-                >
-                  <div>
-                    <p className="text-sm font-semibold text-cp-ink">
-                      Submit pending worksheets ({pendingWork.length})
-                    </p>
-                    <p className="text-xs text-cp-muted mt-0.5">
-                      Matrix multiplication worksheet due {formatShortDate(state.assignments[1]?.due || new Date().toISOString())}.
-                    </p>
-                  </div>
-                  <ArrowRight size={15} className="text-cp-muted shrink-0" aria-hidden="true" />
-                </button>
-              </div>
-            </div>
-
-            <div className="pt-3 border-t border-cp-line">
-              <div className="flex items-center justify-between gap-2 mb-2">
-                <p className="text-xs font-semibold text-cp-muted">Class Announcements &amp; Notices</p>
-                <button
-                  type="button"
-                  onClick={() => setActiveSection('notices')}
-                  className="text-xs font-semibold text-cp-primary hover:underline"
-                >
-                  Open Notice Board
-                </button>
-              </div>
-              {state.announcements.slice(0, 2).map((an) => (
-                <div key={an.id} className="text-xs text-cp-ink py-1.5 flex items-start gap-2">
-                  {an.pinned && <Pin size={12} className="text-cp-primary mt-0.5 shrink-0" aria-hidden="true" />}
-                  <span>{an.text}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
-    );
+    return <StudentHome />;
   }
 
   // PARENT VIEW
@@ -366,7 +148,7 @@ export function DashboardView() {
 
     return (
       <div className="space-y-6">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <div className="cp-page-header">
           <div>
             <p className="text-xs font-medium text-cp-muted">Parent Portal · {state.className}</p>
             <h1 className="text-2xl md:text-3xl font-extrabold text-cp-ink mt-1">
@@ -485,7 +267,7 @@ export function DashboardView() {
   return (
     <div className="space-y-6">
       {/* Page Hero Header */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+      <div className="cp-page-header">
         <div>
           <p className="text-xs font-medium text-cp-muted">
             {currentUser.role === 'admin' ? 'School Operations' : "Teacher's Lounge"} · {state.className}
@@ -498,7 +280,7 @@ export function DashboardView() {
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2.5 shrink-0">
+        <div className="flex flex-wrap gap-2.5">
           <button
             type="button"
             onClick={() => setActiveSection('notices')}
@@ -606,12 +388,12 @@ export function DashboardView() {
             </span>
           </div>
 
-          <div className="mt-5 h-44 flex items-end gap-2">
+          <div className="mt-5 h-44 flex items-end gap-1 sm:gap-2" role="img" aria-label={`Daily feedback pulses over the last ${state.trend.length} days, peaking at ${maxTrendPulse}`}>
             {state.trend.map((pt) => {
               const heightPct = Math.max(12, Math.round((pt.pulseCount / maxTrendPulse) * 100));
               return (
                 <div key={pt.day} className="flex-1 flex flex-col items-center gap-1.5 min-w-0">
-                  <span className="text-[11px] font-mono tabular-nums text-cp-muted">
+                  <span className="hidden sm:block text-[11px] font-mono tabular-nums text-cp-muted">
                     {pt.pulseCount}
                   </span>
                   <div className="w-full h-28 flex items-end">

@@ -81,13 +81,14 @@ export function DoubtLabView() {
   const handleCreateDoubt = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTitle.trim()) return;
-    await submitDoubt({
+    const ok = await submitDoubt({
       title: newTitle.trim(),
       body: newBody.trim(),
       subjectId: newSubjectId,
       topic: newTopic.trim() || 'General',
       priority: newPriority,
     });
+    if (!ok) return; // keep the draft so nothing typed is lost
     setNewTitle('');
     setNewBody('');
     setShowNewDoubt(false);
@@ -96,14 +97,14 @@ export function DoubtLabView() {
   const handleSendReply = async (doubtId: string) => {
     const text = (replyDrafts[doubtId] || '').trim();
     if (!text) return;
-    await replyToDoubt(doubtId, text);
+    if (!(await replyToDoubt(doubtId, text))) return;
     setReplyDrafts((prev) => ({ ...prev, [doubtId]: '' }));
   };
 
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+      <div className="cp-page-header">
         <div>
           <p className="text-xs font-medium text-cp-muted">Class 10A · Collaborative Q&A</p>
           <h1 className="text-2xl md:text-3xl font-extrabold text-cp-ink mt-1">

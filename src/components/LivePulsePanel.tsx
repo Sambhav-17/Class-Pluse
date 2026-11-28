@@ -112,6 +112,7 @@ export function LivePulsePanel({ compact = false }: { compact?: boolean }) {
     submitDoubt,
     updateLiveSession,
     setActiveSection,
+    notify,
   } = useClassPulse();
 
   const [note, setNote] = useState('');
@@ -156,8 +157,8 @@ export function LivePulsePanel({ compact = false }: { compact?: boolean }) {
 
   const handleSendSignal = async (signal: PulseSignalType) => {
     setSendingSignal(signal);
-    await sendPulseSignal(signal, note.trim() || undefined);
-    setNote('');
+    const ok = await sendPulseSignal(signal, note.trim() || undefined);
+    if (ok) setNote('');
     setSendingSignal(null);
   };
 
@@ -167,13 +168,21 @@ export function LivePulsePanel({ compact = false }: { compact?: boolean }) {
       .split('\n')
       .map((s) => s.trim())
       .filter(Boolean);
-    if (!pollQuestion.trim() || options.length < 2) return;
-    await launchPoll({
+    if (!pollQuestion.trim()) {
+      notify('Add a poll question first.', 'err');
+      return;
+    }
+    if (options.length < 2) {
+      notify('A poll needs at least two options (one per line).', 'err');
+      return;
+    }
+    const ok = await launchPoll({
       question: pollQuestion.trim(),
       topic: pollTopic.trim() || liveSession.topic,
       subjectId: liveSession.subjectId,
       options,
     });
+    if (!ok) return;
     setPollQuestion('');
     setShowPollBuilder(false);
   };
@@ -181,22 +190,22 @@ export function LivePulsePanel({ compact = false }: { compact?: boolean }) {
   const handleQuickDoubt = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!quickDoubtTitle.trim()) return;
-    await submitDoubt({
+    const ok = await submitDoubt({
       title: quickDoubtTitle.trim(),
       body: `Asked during live session: ${liveSession.title}`,
       subjectId: liveSession.subjectId,
       topic: liveSession.topic,
       priority: 'normal',
     });
-    setQuickDoubtTitle('');
+    if (ok) setQuickDoubtTitle('');
   };
 
   return (
     <section aria-label="Live classroom feedback" className="space-y-5">
       {/* Live Session Header Card */}
       <div className="cp-card p-5 md:p-6">
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-5 border-b border-cp-line">
-          <div className="space-y-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-cp-line">
+          <div className="space-y-1.5 min-w-0 flex-[1_1_20rem]">
             <div className="flex flex-wrap items-center gap-2 text-xs text-cp-muted">
               <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-700 dark:text-emerald-300">
                 <Radio size={14} aria-hidden="true" />
@@ -245,7 +254,7 @@ export function LivePulsePanel({ compact = false }: { compact?: boolean }) {
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-2.5">
             <div className="px-3.5 py-2 rounded-xl bg-cp-surface border border-cp-line text-right">
               <div className="text-xs text-cp-muted">Comprehension Index</div>
               <div className="text-xl font-bold font-mono tabular-nums text-cp-ink">
@@ -316,7 +325,7 @@ export function LivePulsePanel({ compact = false }: { compact?: boolean }) {
             )}
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
+          <div className="grid grid-cols-2 xl:grid-cols-4 gap-2.5 pt-1">
             {(['got-it', 'need-example', 'slow-down', 'lost'] as PulseSignalType[]).map((key) => {
               const meta = SIGNAL_META[key];
               const Icon = meta.Icon;
@@ -358,7 +367,7 @@ export function LivePulsePanel({ compact = false }: { compact?: boolean }) {
               )}
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div className="grid grid-cols-2 xl:grid-cols-4 gap-2.5">
               {(['got-it', 'need-example', 'slow-down', 'lost'] as PulseSignalType[]).map((key) => {
                 const meta = SIGNAL_META[key];
                 const Icon = meta.Icon;

@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  ArrowRight,
   Award,
   Bell,
   Calendar,
@@ -13,8 +14,24 @@ import {
   ShieldAlert,
   Trophy,
 } from 'lucide-react';
-import { useClassPulse } from '../context/ClassPulseContext';
-import type { NoticeCategory } from '../types';
+import { useClassPulse, type NavSection } from '../context/ClassPulseContext';
+import { levelInfo } from '../lib/learning';
+import type { AchievementItem, NoticeCategory } from '../types';
+
+type HowTo = { hint: string; cta: string; section: NavSection };
+
+const HOW_BY_CATEGORY: Record<AchievementItem['category'], HowTo> = {
+  Engagement: { hint: 'take part in live classes', cta: 'Open Live Pulse', section: 'pulse' },
+  Streak: { hint: 'one activity a day keeps it growing', cta: 'Do today’s challenge', section: 'arcade' },
+  Mastery: { hint: 'practise and finish lessons', cta: 'Go to Practice', section: 'arcade' },
+  Community: { hint: 'ask or upvote questions', cta: 'Open Doubt Lab', section: 'doubts' },
+};
+
+const HOW_TO_PROGRESS: Record<string, HowTo> = {
+  'ach-2': { hint: 'any lesson, quiz or submission counts for the day', cta: 'Do today’s challenge', section: 'arcade' },
+  'ach-6': { hint: 'each question you ask counts', cta: 'Ask in Doubt Lab', section: 'doubts' },
+  'ach-8': { hint: 'finish today’s 3 questions', cta: 'Start challenge', section: 'arcade' },
+};
 
 export function AchievementsView() {
   const { state, currentUser, setActiveSection } = useClassPulse();
@@ -32,13 +49,21 @@ export function AchievementsView() {
 
   if (!state) return null;
 
-  const filtered = state.achievements.filter((a) =>
-    catFilter === 'All' ? true : a.category === catFilter
-  );
+  const lvl = levelInfo(currentUser.xp);
+  const pctOf = (a: { progress: number; target: number }) => a.progress / Math.max(1, a.target);
+  // In-progress badges first (closest to unlocking at the top), unlocked ones after.
+  const filtered = state.achievements
+    .filter((a) => (catFilter === 'All' ? true : a.category === catFilter))
+    .sort((a, b) => Number(a.unlocked) - Number(b.unlocked) || pctOf(b) - pctOf(a));
+  const closest = state.achievements
+    .filter((a) => !a.unlocked)
+    .sort((a, b) => pctOf(b) - pctOf(a))
+    .slice(0, 2);
+  const canEarn = currentUser.role === 'student';
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+      <div className="cp-page-header">
         <div>
           <p className="text-xs font-medium text-cp-muted">
             {currentUser.name} · Class {currentUser.classId}
@@ -47,7 +72,7 @@ export function AchievementsView() {
             Achievements & Learning Milestones
           </h1>
           <p className="text-sm text-cp-muted mt-1">
-            Earn badges and bonus coins by sending live class pulses, solving doubts, and keeping your streak alive.
+            Lessons, practice, submitted work and questions all earn XP. Unlocking a badge pays its bonus straight into your wallet.
           </p>
         </div>
 
@@ -57,7 +82,7 @@ export function AchievementsView() {
           className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold rounded-xl bg-cp-primary hover:opacity-95 whitespace-nowrap shrink-0"
         >
           <Trophy size={15} aria-hidden="true" />
-          Earn more in Arcade
+          Earn XP in Practice
         </button>
       </div>
 
@@ -99,15 +124,64 @@ export function AchievementsView() {
 
         <div className="cp-card p-4">
           <div className="flex items-center justify-between text-xs text-cp-muted">
-            <span>Experience Points</span>
+            <span>Your level</span>
             <Trophy size={15} className="text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
           </div>
           <div className="text-2xl font-extrabold font-mono tabular-nums text-cp-ink mt-2">
-            {currentUser.xp}
+            Level {lvl.level}
           </div>
-          <p className="text-xs text-cp-muted mt-1">Level {Math.max(1, Math.floor(currentUser.xp / 200) + 1)}</p>
+          <div className="mt-2 h-1.5 rounded-full bg-cp-raised overflow-hidden">
+            <div className="h-full rounded-full bg-cp-primary transition-all duration-500" style={{ width: `${lvl.pct}%` }} />
+          </div>
+          <p className="text-xs text-cp-muted mt-1.5 font-mono tabular-nums">
+            {currentUser.xp} XP · {lvl.toNext} to next
+          </p>
         </div>
       </div>
+
+      {canEarn && closest.length > 0 && (
+        <section aria-labelledby="next-unlock-title" className="space-y-3">
+          <h2 id="next-unlock-title" className="text-base font-bold text-cp-ink">
+            Closest to unlocking
+          </h2>
+          <div className="grid md:grid-cols-2 gap-4">
+            {closest.map((ach) => {
+              const how = HOW_TO_PROGRESS[ach.id] ?? HOW_BY_CATEGORY[ach.category];
+              const remaining = ach.target - ach.progress;
+              const pct = Math.round(pctOf(ach) * 100);
+              return (
+                <article key={ach.id} className="cp-card p-5 flex flex-col gap-3 border-cp-primary/30">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-xs text-cp-muted">{ach.category}</p>
+                      <h3 className="text-base font-bold text-cp-ink">{ach.title}</h3>
+                    </div>
+                    <span className="text-xs font-semibold text-amber-700 dark:text-amber-300 whitespace-nowrap">
+                      +{ach.rewardCoins} coins
+                    </span>
+                  </div>
+                  <div className="h-2 rounded-full bg-cp-raised overflow-hidden">
+                    <div className="h-full rounded-full bg-cp-primary transition-all duration-500" style={{ width: `${pct}%` }} />
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs text-cp-muted">
+                      <span className="font-semibold text-cp-ink">{remaining} more</span> to go · {how.hint}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setActiveSection(how.section)}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl bg-cp-primary hover:opacity-90"
+                    >
+                      {how.cta}
+                      <ArrowRight size={13} aria-hidden="true" />
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* 84-Day Activity Grid (ClassPulse Signature Milestone Grid) */}
       <section className="cp-card p-5 space-y-4">
@@ -210,6 +284,11 @@ export function AchievementsView() {
 
                 <h3 className="text-base font-bold text-cp-ink">{ach.title}</h3>
                 <p className="text-xs text-cp-muted leading-relaxed">{ach.description}</p>
+                {ach.unlocked && ach.unlockedAt && (
+                  <p className="text-[11px] text-cp-muted">
+                    Unlocked {new Date(ach.unlockedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                  </p>
+                )}
               </div>
 
               <div className="space-y-2 pt-2 border-t border-cp-line">
@@ -259,13 +338,14 @@ export function NoticesView() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
-    await postNotice({
+    const ok = await postNotice({
       title: title.trim(),
       body: body.trim(),
       category,
       urgent,
       pinned,
     });
+    if (!ok) return;
     setTitle('');
     setBody('');
     setUrgent(false);
@@ -275,7 +355,7 @@ export function NoticesView() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+      <div className="cp-page-header">
         <div>
           <p className="text-xs font-medium text-cp-muted">{state.className} · Official Circulars</p>
           <h1 className="text-2xl md:text-3xl font-extrabold text-cp-ink mt-1">

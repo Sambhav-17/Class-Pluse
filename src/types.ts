@@ -15,6 +15,10 @@ export interface UserAccount {
   streak: number;
   activeToday: boolean;
   childId?: string;
+  /** YYYY-MM-DD of the last Daily Challenge that paid out rewards. */
+  lastChallengeDate?: string;
+  /** YYYY-MM-DD of the last lesson this student completed. */
+  lastLessonDate?: string;
 }
 
 export interface SubjectInfo {
@@ -140,7 +144,23 @@ export interface LibraryLesson {
   summary: string;
   durationMin: number;
   keyPoints: string[];
+  /** A worked example shown in the lesson viewer. */
+  example?: string;
+  /** A one-question understanding check at the end of the lesson. */
+  check?: {
+    q: string;
+    options: string[];
+    answer: number;
+    explanation: string;
+  };
   completedBy: string[];
+}
+
+/** What the server paid out for a learning action. */
+export interface RewardResult {
+  coins: number;
+  xp: number;
+  unlocked: string[];
 }
 
 export interface MeetingItem {

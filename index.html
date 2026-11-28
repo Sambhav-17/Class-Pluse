@@ -2,18 +2,57 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Bosscoder School of Technology — Real-Time Campus & Engagement</title>
-    <meta name="description" content="Bosscoder School of Technology interactive 3D campus, real-time classroom pulse, doubt solving, AI academic assistant, and student engagement workspace." />
+    <meta name="description" content="ClassPulse by Bosscoder School of Technology: an interactive 3D campus, real-time classroom pulse and polls, doubt solving, an AI academic assistant, and a student engagement workspace for students, teachers, parents and admins." />
+    <meta name="application-name" content="ClassPulse" />
+    <meta name="theme-color" content="#f3f6fb" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#080c16" media="(prefers-color-scheme: dark)" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="robots" content="index, follow" />
+
+    <meta property="og:site_name" content="Bosscoder School of Technology" />
     <meta property="og:title" content="Bosscoder School of Technology — Real-Time Campus & Engagement" />
-    <meta property="og:description" content="Bosscoder School of Technology interactive 3D campus, real-time classroom pulse, doubt solving, AI academic assistant, and student engagement workspace." />
+    <meta property="og:description" content="Interactive 3D campus, live classroom pulse, doubt solving and an AI academic assistant in one workspace." />
     <meta property="og:type" content="website" />
-    <meta name="twitter:card" content="summary_large_image" />
+    <meta property="og:locale" content="en_US" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Bosscoder School of Technology — Real-Time Campus & Engagement" />
+    <meta name="twitter:description" content="Interactive 3D campus, live classroom pulse, doubt solving and an AI academic assistant in one workspace." />
+
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/favicon.svg" />
+
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "EducationalOrganization",
+        "name": "Bosscoder School of Technology",
+        "description": "Real-time classroom engagement, live comprehension feedback, doubt solving and interactive learning."
+      }
+    </script>
+
+    <!-- Apply the saved theme before first paint to avoid a light/dark flash. -->
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('cp_theme');
+          if (!t) t = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+          if (t === 'dark') document.documentElement.classList.add('dark');
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
+    <noscript>
+      <div style="padding:2rem;font-family:system-ui,sans-serif;text-align:center">
+        ClassPulse needs JavaScript enabled to run the live classroom workspace.
+      </div>
+    </noscript>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

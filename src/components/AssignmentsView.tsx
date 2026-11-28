@@ -1,19 +1,12 @@
 import React, { useState } from 'react';
 import {
-  CheckCircle2,
   ClipboardList,
   Clock,
   Plus,
-  Send,
 } from 'lucide-react';
 import { useClassPulse } from '../context/ClassPulseContext';
-
-function formatDue(iso: string) {
-  const diffDays = Math.round((new Date(iso).getTime() - Date.now()) / 86_400_000);
-  if (diffDays < 0) return `${Math.abs(diffDays)}d overdue`;
-  if (diffDays === 0) return 'Due today';
-  return `Due in ${diffDays}d`;
-}
+import { formatDue } from '../lib/learning';
+import { StudentAssignments } from './StudentAssignments';
 
 export function AssignmentsView() {
   const {
@@ -22,16 +15,18 @@ export function AssignmentsView() {
     createAssignment,
     submitAssignment,
     gradeSubmission,
+    notify,
   } = useClassPulse();
 
   const [showCreate, setShowCreate] = useState(false);
+  const [savingGrade, setSavingGrade] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [subjectId, setSubjectId] = useState('math');
   const [maxMarks, setMaxMarks] = useState(20);
   const [dueDays, setDueDays] = useState(3);
 
-  const [studentAnswers, setStudentAnswers] = useState<Record<string, string>>({});
   const [gradeInputs, setGradeInputs] = useState<
     Record<string, { marks: string; feedback: string }>
   >({});
@@ -39,26 +34,74 @@ export function AssignmentsView() {
   if (!state) return null;
 
   const isTeacher = currentUser.role === 'teacher' || currentUser.role === 'admin';
-  const myStudentId = currentUser.role === 'student' ? currentUser.id : 'u1';
+
+  if (!isTeacher) {
+    return (
+      <StudentAssignments
+        studentId={currentUser.role === 'student' ? currentUser.id : currentUser.childId ?? 'u1'}
+        readOnly={currentUser.role !== 'student'}
+      />
+    );
+  }
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim()) return;
-    await createAssignment({
-      title: title.trim(),
-      description: description.trim(),
-      subjectId,
-      maxMarks,
-      dueDays,
-    });
-    setTitle('');
-    setDescription('');
-    setShowCreate(false);
+    if (!title.trim()) {
+      notify('Give the assignment a title before publishing.', 'err');
+      return;
+    }
+    const safeMarks = Number.isFinite(maxMarks) ? Math.min(100, Math.max(5, Math.round(maxMarks))) : 20;
+    const safeDays = Number.isFinite(dueDays) ? Math.min(30, Math.max(1, Math.round(dueDays))) : 3;
+    setCreating(true);
+    try {
+      const ok = await createAssignment({
+        title: title.trim(),
+        description: description.trim(),
+        subjectId,
+        maxMarks: safeMarks,
+        dueDays: safeDays,
+      });
+      if (!ok) return;
+      setTitle('');
+      setDescription('');
+      setMaxMarks(20);
+      setDueDays(3);
+      setShowCreate(false);
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const handleGrade = async (assignmentId: string, submissionId: string, maxMarks: number, marksRaw: string, feedback: string) => {
+    const marks = Number(marksRaw);
+    if (marksRaw.trim() === '' || !Number.isFinite(marks) || marks < 0 || marks > maxMarks) {
+      notify(`Enter marks between 0 and ${maxMarks}.`, 'err');
+      return;
+    }
+    setSavingGrade(submissionId);
+    try {
+      await gradeSubmission(assignmentId, submissionId, marks, feedback.trim(), 'graded');
+    } finally {
+      setSavingGrade(null);
+    }
+  };
+
+  const handleRequestRevision = async (assignmentId: string, submissionId: string, feedback: string) => {
+    if (!feedback.trim()) {
+      notify('Tell the student what to change before asking for a revision.', 'err');
+      return;
+    }
+    setSavingGrade(submissionId);
+    try {
+      await gradeSubmission(assignmentId, submissionId, 0, feedback.trim(), 'resubmit');
+    } finally {
+      setSavingGrade(null);
+    }
   };
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+      <div className="cp-page-header">
         <div>
           <p className="text-xs font-medium text-cp-muted">{state.className}</p>
           <h1 className="text-2xl md:text-3xl font-extrabold text-cp-ink mt-1">
@@ -157,8 +200,12 @@ export function AssignmentsView() {
             >
               Cancel
             </button>
-            <button type="submit" className="px-4 py-2 text-xs font-semibold rounded-xl bg-cp-primary">
-              Publish Assignment
+            <button
+              type="submit"
+              disabled={creating || !title.trim()}
+              className="px-4 py-2 text-xs font-semibold rounded-xl bg-cp-primary hover:opacity-90 disabled:opacity-50"
+            >
+              {creating ? 'Publishing…' : 'Publish Assignment'}
             </button>
           </div>
         </form>
@@ -166,8 +213,6 @@ export function AssignmentsView() {
 
       <div className="space-y-4">
         {state.assignments.map((assignment) => {
-          const mySub = assignment.submissions.find((s) => s.studentId === myStudentId);
-
           return (
             <section key={assignment.id} className="cp-card p-5 space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 pb-3 border-b border-cp-line">
@@ -192,8 +237,7 @@ export function AssignmentsView() {
               </div>
 
               {/* Teacher Submissions Grader */}
-              {isTeacher ? (
-                assignment.submissions.length === 0 ? (
+              {assignment.submissions.length === 0 ? (
                   <p className="text-xs text-cp-muted flex items-center gap-2">
                     <ClipboardList size={14} aria-hidden="true" />
                     No student submissions yet.
@@ -243,8 +287,21 @@ export function AssignmentsView() {
                                   [sub.id]: { ...draft, marks: e.target.value },
                                 }))
                               }
-                              aria-label="Marks"
-                              className="sm:w-24 px-3 py-1.5 text-xs font-mono rounded-lg border border-cp-line bg-cp-raised text-cp-ink"
+                              aria-label={`Marks out of ${assignment.maxMarks}`}
+                              aria-invalid={
+                                draft.marks.trim() === '' ||
+                                Number(draft.marks) < 0 ||
+                                Number(draft.marks) > assignment.maxMarks
+                                  ? true
+                                  : undefined
+                              }
+                              className={`sm:w-24 px-3 py-1.5 text-xs font-mono rounded-lg border bg-cp-raised text-cp-ink ${
+                                draft.marks.trim() === '' ||
+                                Number(draft.marks) < 0 ||
+                                Number(draft.marks) > assignment.maxMarks
+                                  ? 'border-cp-bad'
+                                  : 'border-cp-line'
+                              }`}
                             />
                             <input
                               type="text"
@@ -260,18 +317,22 @@ export function AssignmentsView() {
                             />
                             <button
                               type="button"
+                              disabled={savingGrade === sub.id}
                               onClick={() =>
-                                gradeSubmission(
-                                  assignment.id,
-                                  sub.id,
-                                  Number(draft.marks) || 0,
-                                  draft.feedback,
-                                  'graded'
-                                )
+                                handleGrade(assignment.id, sub.id, assignment.maxMarks, draft.marks, draft.feedback)
                               }
-                              className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-cp-primary whitespace-nowrap"
+                              className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-cp-primary whitespace-nowrap hover:opacity-90 disabled:opacity-60"
                             >
-                              Save grade
+                              {savingGrade === sub.id ? 'Saving…' : 'Save grade'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={savingGrade === sub.id || sub.status === 'resubmit'}
+                              onClick={() => handleRequestRevision(assignment.id, sub.id, draft.feedback)}
+                              title="Send it back with your feedback so the student can try again"
+                              className="px-3.5 py-1.5 text-xs font-semibold rounded-lg border border-cp-line bg-cp-raised text-cp-ink whitespace-nowrap hover:border-cp-ink/30 disabled:opacity-50"
+                            >
+                              {sub.status === 'resubmit' ? 'Revision requested' : 'Ask to revise'}
                             </button>
                           </div>
                         </div>
@@ -279,63 +340,7 @@ export function AssignmentsView() {
                     })}
                   </div>
                 )
-              ) : (
-                /* Student Submission View */
-                <div className="space-y-3">
-                  {mySub && (
-                    <div className="p-4 rounded-xl bg-cp-surface border border-cp-line space-y-1.5">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-semibold text-cp-ink flex items-center gap-1.5">
-                          <CheckCircle2 size={14} className="text-emerald-600" aria-hidden="true" />
-                          Your submission ({mySub.status})
-                        </span>
-                        {mySub.marks !== undefined && (
-                          <span className="font-mono font-bold text-cp-ink">
-                            Score: {mySub.marks}/{assignment.maxMarks}
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-sm text-cp-ink">{mySub.text}</p>
-                      {mySub.feedback && (
-                        <p className="text-xs text-cp-primary pt-1 font-medium">
-                          Teacher feedback: {mySub.feedback}
-                        </p>
-                      )}
-                    </div>
-                  )}
-
-                  {(!mySub || mySub.status === 'resubmit') && currentUser.role === 'student' && (
-                    <form
-                      className="flex flex-col sm:flex-row gap-2"
-                      onSubmit={async (e) => {
-                        e.preventDefault();
-                        const ans = (studentAnswers[assignment.id] || '').trim();
-                        if (!ans) return;
-                        await submitAssignment(assignment.id, ans);
-                        setStudentAnswers((prev) => ({ ...prev, [assignment.id]: '' }));
-                      }}
-                    >
-                      <input
-                        type="text"
-                        value={studentAnswers[assignment.id] || ''}
-                        onChange={(e) =>
-                          setStudentAnswers((prev) => ({ ...prev, [assignment.id]: e.target.value }))
-                        }
-                        placeholder="Type your solution or trace steps..."
-                        className="flex-1 px-3.5 py-2 text-sm rounded-xl border border-cp-line bg-cp-surface text-cp-ink"
-                      />
-                      <button
-                        type="submit"
-                        disabled={!(studentAnswers[assignment.id] || '').trim()}
-                        className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-xl bg-cp-primary disabled:opacity-45 whitespace-nowrap"
-                      >
-                        <Send size={13} aria-hidden="true" />
-                        Submit work
-                      </button>
-                    </form>
-                  )}
-                </div>
-              )}
+              }
             </section>
           );
         })}

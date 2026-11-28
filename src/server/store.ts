@@ -880,6 +880,14 @@ export function createInitialState(): ClassroomState {
           'Each entry (i, j) is the dot product of row i of A and column j of B.',
           'Non-commutativity: AB can exist even when BA is undefined.',
         ],
+        example:
+          'A = [[1, 2], [3, 4]] and B = [[5], [6]]. A is 2×2 and B is 2×1, so AB is 2×1. Row 1 · column 1 = 1·5 + 2·6 = 17; row 2 · column 1 = 3·5 + 4·6 = 39. So AB = [[17], [39]], while BA (2×1 · 2×2) is undefined.',
+        check: {
+          q: 'A is 2×3 and B is 3×5. What is the shape of AB?',
+          options: ['3×3', '2×5', '5×2', 'Undefined'],
+          answer: 1,
+          explanation: 'Inner dimensions match (3 = 3), so the result takes the outer ones: 2×5.',
+        },
         completedBy: ['u7', 'u10'],
       },
       {
@@ -894,6 +902,14 @@ export function createInitialState(): ClassroomState {
           'Braking means acceleration opposes velocity, not necessarily negative.',
           'Area under the velocity-time curve gives displacement.',
         ],
+        example:
+          'A car moving at 20 m/s brakes at 4 m/s² until it stops. Take forward as positive: u = 20, a = −4, v = 0. Using v² = u² + 2as gives 0 = 400 − 8s, so s = 50 m.',
+        check: {
+          q: 'A v–t graph is a straight line from 10 m/s down to 0 over 5 s. How far did the object travel?',
+          options: ['10 m', '25 m', '50 m', '2 m'],
+          answer: 1,
+          explanation: 'Displacement is the area under the line: ½ × 5 s × 10 m/s = 25 m.',
+        },
         completedBy: ['u1', 'u17'],
       },
       {
@@ -908,6 +924,19 @@ export function createInitialState(): ClassroomState {
           'Shrink search space by half each iteration.',
           'Check termination condition low <= high carefully.',
         ],
+        example:
+          'Search 29 in [3, 8, 15, 21, 29, 37, 44, 52]. low = 0, high = 7 → mid = 3 (21 < 29), so low = 4. mid = 5 (37 > 29), so high = 4. mid = 4 → 29 found in 3 comparisons instead of 5 with a linear scan.',
+        check: {
+          q: 'Why is mid = low + (high − low) / 2 preferred over (low + high) / 2?',
+          options: [
+            'It is faster to compute',
+            'It avoids integer overflow when low + high is large',
+            'It works on unsorted arrays',
+            'It always picks the upper middle',
+          ],
+          answer: 1,
+          explanation: 'low + high can exceed the integer limit on very large arrays; subtracting first keeps the value in range.',
+        },
         completedBy: ['u1', 'u7', 'u14'],
       },
       {
@@ -920,7 +949,16 @@ export function createInitialState(): ClassroomState {
         keyPoints: [
           'Count steric number = sigma bonds + lone pairs on central atom.',
           'Lone pair–lone pair repulsion > lone pair–bond pair > bond pair–bond pair.',
+          'Steric number 4 with 0, 1 and 2 lone pairs gives tetrahedral, trigonal pyramidal and bent shapes.',
         ],
+        example:
+          'Water (H₂O): oxygen has 2 sigma bonds and 2 lone pairs, so the steric number is 4. The electron geometry is tetrahedral, but the two lone pairs squeeze the H–O–H angle down to about 104.5°, giving a bent shape.',
+        check: {
+          q: 'Ammonia (NH₃) has 3 bonds and 1 lone pair on nitrogen. What is its shape?',
+          options: ['Trigonal planar', 'Tetrahedral', 'Trigonal pyramidal', 'Linear'],
+          answer: 2,
+          explanation: 'Steric number 4 with one lone pair gives a trigonal pyramidal shape (about 107°).',
+        },
         completedBy: [],
       },
     ],

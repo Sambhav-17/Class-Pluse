@@ -39,7 +39,7 @@ export function StudentsAttendanceView({ mode }: { mode: 'students' | 'attendanc
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+      <div className="cp-page-header">
         <div>
           <p className="text-xs font-medium text-cp-muted">{state.className}</p>
           <h1 className="text-2xl md:text-3xl font-extrabold text-cp-ink mt-1">

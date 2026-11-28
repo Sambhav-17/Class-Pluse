@@ -16,6 +16,7 @@ import type {
   DoubtItem,
   LivePoll,
   PulseSignalType,
+  RewardResult,
   ServerEvent,
 } from './src/types';
 
@@ -69,6 +70,74 @@ function updateConnectedCount() {
     type: 'presence:updated',
     payload: { connectedCount: state.connectedCount },
   });
+}
+
+// ---------------------------------------------------------------------------
+// Learning rewards
+// Every learning action (lesson, quiz, submission, doubt) goes through
+// grantReward so coins, XP, streaks, the activity log and achievements stay
+// consistent, and unlocking an achievement actually pays out its reward.
+// ---------------------------------------------------------------------------
+const todayKey = () => new Date().toISOString().slice(0, 10);
+
+function unlockAchievement(id: string, uid: string, result: RewardResult) {
+  const ach = state.achievements.find((a) => a.id === id);
+  if (!ach || ach.unlocked) return;
+  ach.progress = ach.target;
+  ach.unlocked = true;
+  ach.unlockedAt = new Date().toISOString();
+  const account = state.accounts.find((a) => a.id === uid);
+  const student = state.students.find((s) => s.id === uid);
+  if (account) {
+    account.coins += ach.rewardCoins;
+    account.xp += ach.rewardXp;
+  }
+  if (student) student.coins += ach.rewardCoins;
+  result.coins += ach.rewardCoins;
+  result.xp += ach.rewardXp;
+  result.unlocked.push(ach.title);
+}
+
+function progressAchievement(id: string, uid: string, value: number, result: RewardResult) {
+  const ach = state.achievements.find((a) => a.id === id);
+  if (!ach || ach.unlocked) return;
+  ach.progress = Math.min(ach.target, Math.max(ach.progress, value));
+  if (ach.progress >= ach.target) unlockAchievement(id, uid, result);
+}
+
+function grantReward(uid: string, coins: number, xp: number): RewardResult {
+  const result: RewardResult = { coins, xp, unlocked: [] };
+  const account = state.accounts.find((a) => a.id === uid);
+  const student = state.students.find((s) => s.id === uid);
+  if (account) {
+    account.coins += coins;
+    account.xp += xp;
+    if (!account.activeToday) {
+      account.streak += 1;
+      account.activeToday = true;
+    }
+    progressAchievement('ach-2', uid, account.streak, result);
+  }
+  if (student) {
+    student.coins += coins;
+    student.streak = account?.streak ?? student.streak;
+  }
+  const lastAct = state.activityDays[state.activityDays.length - 1];
+  if (lastAct) lastAct.count += 1;
+  return result;
+}
+
+function broadcastProgress() {
+  broadcast({ type: 'accounts:updated', payload: { accounts: state.accounts } });
+  broadcast({ type: 'students:updated', payload: { students: state.students } });
+  broadcast({
+    type: 'achievements:updated',
+    payload: { achievements: state.achievements, activityDays: state.activityDays },
+  });
+}
+
+function isStudentAccount(uid: string) {
+  return state.accounts.some((a) => a.id === uid && a.role === 'student');
 }
 
 wss.on('connection', (ws) => {
@@ -286,7 +355,15 @@ app.post('/api/doubts', (req, res) => {
     payload: { doubts: state.doubts, faq: state.faq },
   });
 
-  res.status(201).json({ doubt: newDoubt });
+  let reward: RewardResult | null = null;
+  if (isStudentAccount(newDoubt.studentId)) {
+    reward = grantReward(newDoubt.studentId, 0, 10);
+    const community = state.achievements.find((a) => a.id === 'ach-6');
+    if (community) progressAchievement('ach-6', newDoubt.studentId, community.progress + 1, reward);
+    broadcastProgress();
+  }
+
+  res.status(201).json({ doubt: newDoubt, reward });
 });
 
 // Doubt Lab: reply, update status, upvote, or promote to FAQ
@@ -408,6 +485,10 @@ app.post('/api/assignments/:id/submit', (req, res) => {
   }
   const sid = typeof studentId === 'string' && studentId ? studentId : 'u1';
   const existing = assignment.submissions.find((s) => s.studentId === sid);
+  if (existing?.status === 'graded') {
+    return res.status(409).json({ error: 'This work has already been graded.' });
+  }
+  const earnsReward = !existing || existing.status === 'resubmit';
   if (existing) {
     existing.text = text.trim();
     existing.submittedAt = new Date().toISOString();
@@ -426,7 +507,16 @@ app.post('/api/assignments/:id/submit', (req, res) => {
     assignment.submissions.push(newSub);
   }
   broadcast({ type: 'assignments:updated', payload: { assignments: state.assignments } });
-  res.json({ assignment });
+
+  // First submission (or a requested resubmission) earns XP; editing a pending answer does not.
+  let reward: RewardResult | null = null;
+  if (earnsReward) {
+    reward = grantReward(sid, 5, 20);
+    const student = state.students.find((s) => s.id === sid);
+    if (student && !existing) student.submissionsCount += 1;
+    broadcastProgress();
+  }
+  res.json({ assignment, reward });
 });
 
 app.post('/api/assignments/:id/grade', (req, res) => {
@@ -436,9 +526,15 @@ app.post('/api/assignments/:id/grade', (req, res) => {
   const sub = assignment.submissions.find((s) => s.id === submissionId);
   if (!sub) return res.status(404).json({ error: 'Submission not found.' });
 
-  sub.marks = typeof marks === 'number' ? Math.max(0, Math.min(assignment.maxMarks, marks)) : sub.marks;
-  sub.feedback = typeof feedback === 'string' ? feedback.trim() : sub.feedback;
   sub.status = status === 'resubmit' ? 'resubmit' : 'graded';
+  // A revision request carries feedback only; marks are given when the work is finally graded.
+  sub.marks =
+    sub.status === 'resubmit'
+      ? undefined
+      : typeof marks === 'number'
+        ? Math.max(0, Math.min(assignment.maxMarks, marks))
+        : sub.marks;
+  sub.feedback = typeof feedback === 'string' ? feedback.trim() : sub.feedback;
 
   broadcast({ type: 'assignments:updated', payload: { assignments: state.assignments } });
   res.json({ assignment });
@@ -488,59 +584,58 @@ app.post('/api/library/:id/complete', (req, res) => {
   const lesson = state.library.find((l) => l.id === req.params.id);
   if (!lesson) return res.status(404).json({ error: 'Lesson not found.' });
   const uid = typeof req.body?.userId === 'string' ? req.body.userId : 'u1';
+  let reward: RewardResult | null = null;
   if (!lesson.completedBy.includes(uid)) {
     lesson.completedBy.push(uid);
+    if (isStudentAccount(uid)) {
+      const account = state.accounts.find((a) => a.id === uid);
+      if (account) account.lastLessonDate = todayKey();
+      reward = grantReward(uid, 5, 15);
+      broadcastProgress();
+    }
   }
   broadcast({ type: 'library:updated', payload: { library: state.library } });
-  res.json({ lesson });
+  res.json({ lesson, reward });
 });
 
-// Arcade reward completion
+// Daily Challenge: the server scores the answers, and rewards pay out once per day.
 app.post('/api/arcade/complete', (req, res) => {
-  const { userId, coinsEarned, xpEarned } = req.body ?? {};
+  const { userId, answers } = req.body ?? {};
   const uid = typeof userId === 'string' && userId ? userId : 'u1';
   const account = state.accounts.find((a) => a.id === uid);
-  const student = state.students.find((s) => s.id === uid);
+  if (!Array.isArray(answers)) {
+    return res.status(400).json({ error: 'Answers are required.' });
+  }
+  const total = state.dailyQuestions.length;
+  const correct = state.dailyQuestions.reduce(
+    (acc, q, idx) => acc + (Number(answers[idx]) === q.answer ? 1 : 0),
+    0
+  );
+  const today = todayKey();
+  const alreadyClaimed = account?.lastChallengeDate === today;
+
+  if (!account || account.role !== 'student' || alreadyClaimed) {
+    return res.json({ correct, total, practice: true, reward: null });
+  }
+
+  const coins = correct * 10 + (correct === total ? 10 : 0);
+  const xp = correct * 20;
+  account.lastChallengeDate = today;
+  const reward = grantReward(uid, coins, xp);
+  unlockAchievement('ach-8', uid, reward);
+  broadcastProgress();
+  res.json({ correct, total, practice: false, reward });
+});
+
+// Mini-game rewards (table tennis): capped per match and never unlock quiz achievements.
+app.post('/api/games/reward', (req, res) => {
+  const { userId, coinsEarned, xpEarned } = req.body ?? {};
+  const uid = typeof userId === 'string' && userId ? userId : 'u1';
   const coins = Math.max(0, Math.min(100, Number(coinsEarned) || 0));
   const xp = Math.max(0, Math.min(200, Number(xpEarned) || 0));
-
-  if (account) {
-    account.coins += coins;
-    account.xp += xp;
-    if (!account.activeToday) {
-      account.streak += 1;
-      account.activeToday = true;
-    }
-  }
-  if (student) {
-    student.coins += coins;
-    student.streak = account?.streak ?? student.streak + 1;
-  }
-
-  const quizAch = state.achievements.find((a) => a.id === 'ach-8');
-  if (quizAch && !quizAch.unlocked) {
-    quizAch.progress = 1;
-    quizAch.unlocked = true;
-    quizAch.unlockedAt = new Date().toISOString();
-  }
-  const streakAch = state.achievements.find((a) => a.id === 'ach-2');
-  if (streakAch && account) {
-    streakAch.progress = Math.min(streakAch.target, account.streak);
-    if (streakAch.progress >= streakAch.target) {
-      streakAch.unlocked = true;
-      streakAch.unlockedAt = new Date().toISOString();
-    }
-  }
-  const lastAct = state.activityDays[state.activityDays.length - 1];
-  if (lastAct) lastAct.count += 1;
-
-  broadcast({ type: 'accounts:updated', payload: { accounts: state.accounts } });
-  broadcast({ type: 'students:updated', payload: { students: state.students } });
-  broadcast({
-    type: 'achievements:updated',
-    payload: { achievements: state.achievements, activityDays: state.activityDays },
-  });
-  res.json({ account });
+  const reward = grantReward(uid, coins, xp);
+  broadcastProgress();
+  res.json({ reward });
 });
 
 // Notices Board
@@ -635,6 +730,11 @@ app.post('/api/chat', async (req, res) => {
     const rawMsg = err instanceof Error ? err.message : 'Unable to reach Gemini API.';
     return res.status(status).json({ error: rawMsg });
   }
+});
+
+// Unknown API routes return JSON, never the SPA's index.html.
+app.use('/api', (_req, res) => {
+  res.status(404).json({ error: 'API route not found.' });
 });
 
 async function startServer() {
